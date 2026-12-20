@@ -9,7 +9,10 @@
 //! Everything in this module is geesed-specific.  Generic ACP worker logic
 //! lives in `crate::acp`.
 
-use std::{env, path::PathBuf};
+use std::{
+    env,
+    path::{Path, PathBuf},
+};
 
 use crate::transport::{Transport, TransportError};
 use serde_json::Value;
@@ -50,6 +53,7 @@ pub enum GeesedError {
 /// called.
 pub struct GeesedTransport {
     profile: String,
+    runtime_dir: Option<PathBuf>,
 }
 
 impl GeesedTransport {
@@ -57,14 +61,26 @@ impl GeesedTransport {
     pub fn new(profile: impl Into<String>) -> Self {
         Self {
             profile: profile.into(),
+            runtime_dir: None,
         }
+    }
+
+    /// Connect to the geesed whose sockets are in `dir`, rather than finding
+    /// the directory from the environment.
+    // The binary compiles this module too, and only the integration test uses
+    // this.
+    #[allow(dead_code)]
+    pub fn with_runtime_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.runtime_dir = Some(dir.into());
+        self
     }
 }
 
 #[async_trait::async_trait]
 impl Transport for GeesedTransport {
     async fn connect(self: Box<Self>) -> Result<UnixStream, TransportError> {
-        do_connect(&self.profile)
+        let runtime_dir = self.runtime_dir.unwrap_or_else(runtime_dir);
+        do_connect(&self.profile, &runtime_dir.join("acp.sock"))
             .await
             .map_err(TransportError::from)
     }
@@ -72,9 +88,8 @@ impl Transport for GeesedTransport {
 
 /// Perform the geesed `connect_profile` handshake and return the
 /// post-handshake socket.
-async fn do_connect(profile: &str) -> Result<UnixStream, GeesedError> {
-    let socket_path = acp_socket_path();
-    let mut stream = UnixStream::connect(&socket_path).await?;
+async fn do_connect(profile: &str, socket_path: &Path) -> Result<UnixStream, GeesedError> {
+    let mut stream = UnixStream::connect(socket_path).await?;
 
     let request = serde_json::json!({
         "jsonrpc": "2.0",
@@ -121,10 +136,6 @@ async fn do_connect(profile: &str) -> Result<UnixStream, GeesedError> {
 // ---------------------------------------------------------------------------
 // Path helpers — mirrors the runtime_dir logic in geese-client
 // ---------------------------------------------------------------------------
-
-fn acp_socket_path() -> PathBuf {
-    runtime_dir().join("acp.sock")
-}
 
 fn runtime_dir() -> PathBuf {
     match env::var_os("XDG_RUNTIME_DIR") {

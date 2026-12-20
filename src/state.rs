@@ -10,7 +10,9 @@
 //! Location: `$XDG_DATA_HOME/gander/state.toml` (override with `GANDER_STATE`).
 
 use std::{
-    env, fs,
+    env,
+    ffi::OsString,
+    fs,
     path::{Path, PathBuf},
 };
 
@@ -76,7 +78,12 @@ impl Storage {
     /// Resolve the storage location from the environment, preferring
     /// `GANDER_STATE` and falling back to `$XDG_DATA_HOME/gander/state.toml`.
     pub fn from_env() -> Result<Self> {
-        if let Some(path) = env::var_os("GANDER_STATE") {
+        Self::from_vars(|name| env::var_os(name))
+    }
+
+    /// [`Self::from_env`] with the variable lookup passed in.
+    fn from_vars(var: impl Fn(&str) -> Option<OsString>) -> Result<Self> {
+        if let Some(path) = var("GANDER_STATE") {
             return Ok(Self::at(PathBuf::from(path)));
         }
         let dir = dirs::data_dir().ok_or(Error::NoDataDir)?;
@@ -161,18 +168,11 @@ mod tests {
 
     #[test]
     fn from_env_respects_override() {
-        // `temp_env::with_var` sets the env var for the closure body
-        // and restores the previous value on drop (even on panic),
-        // wrapping the underlying `unsafe { env::set_var }` so this
-        // test can stay inside the workspace `unsafe_code = "forbid"`
-        // lint. The crate-level mutex inside `temp-env` also gives
-        // safer cross-test serialisation than the previous bare
-        // `set_var` / `remove_var` pair did.
         let dir = tempdir().unwrap();
         let path = dir.path().join("override.toml");
-        temp_env::with_var("GANDER_STATE", Some(&path), || {
-            let storage = Storage::from_env().unwrap();
-            assert_eq!(storage.path(), path);
-        });
+        let storage =
+            Storage::from_vars(|name| (name == "GANDER_STATE").then(|| path.clone().into()))
+                .unwrap();
+        assert_eq!(storage.path(), path);
     }
 }

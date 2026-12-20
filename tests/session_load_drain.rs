@@ -57,9 +57,7 @@ const HISTORY_SESSION_ID: &str = "00000000-0000-0000-0000-000000000002";
 // ---------------------------------------------------------------------------
 
 fn runtime_dir(root: &Path) -> PathBuf {
-    // Place the geesed sockets in a `geese/` subdirectory so that setting
-    // `XDG_RUNTIME_DIR = root` makes gander resolve its socket path as
-    // `$XDG_RUNTIME_DIR/geese/acp.sock`, which matches geesed's layout.
+    // A `geese/` subdirectory, which matches geesed's layout.
     root.join("geese")
 }
 
@@ -164,21 +162,8 @@ async fn history_drain_completes_with_expected_events() {
     let (_shutdown_tx, _task) = spawn_daemon(root.path(), goose_bin).await;
     create_profile(root.path(), "test").await;
 
-    // `temp_env::async_with_vars` sets `XDG_RUNTIME_DIR` for the
-    // closure body and restores it on drop (even on panic), wrapping
-    // the underlying `unsafe { env::set_var }` so this test stays
-    // inside the workspace `unsafe_code = "forbid"` lint. `temp-env`
-    // also carries its own crate-level mutex for cross-test
-    // serialisation, which replaces the hand-rolled `ENV_LOCK` +
-    // `original_xdg` restore dance we used to have here — and unlike
-    // the manual restore, the temp-env teardown also runs if the
-    // test body panics.
-    let root_path = root.path().to_path_buf();
-    temp_env::async_with_vars(
-        [("XDG_RUNTIME_DIR", Some(root_path.as_path()))],
-        async {
     let mut conn = AcpConnection::connect(
-        Box::new(GeesedTransport::new("test")),
+        Box::new(GeesedTransport::new("test").with_runtime_dir(runtime_dir(root.path()))),
         Box::new(GooseExtHandler),
     )
     .await
@@ -312,7 +297,4 @@ async fn history_drain_completes_with_expected_events() {
             "history event at index {idx} is outside [{start_pos}, {end_pos}]"
         );
     }
-        },
-    )
-    .await;
 }

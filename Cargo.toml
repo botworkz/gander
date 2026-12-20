@@ -92,13 +92,6 @@ features = [
 agent-client-protocol = "0.14.0"
 geesed = { git = "https://github.com/phlax/geese", branch = "main" }
 tempfile = "3.10"
-# `temp-env` is the safe scope-guarded env mutator the unit + integration
-# tests use instead of the Rust 2024 `unsafe { std::env::set_var }`
-# shape. The `async_closure` feature is needed for tokio-test bodies;
-# see `tests/session_load_drain.rs`. `temp-env`'s `Drop` impl restores
-# the previous env state even on panic, so we don't need the manual
-# `ENV_LOCK` + restore bookkeeping the tests used to carry.
-temp-env = { version = "0.3", features = ["async_closure"] }
 
 # wry + WebKitGTK for the per-tab embedded webview (Linux only).
 # On Linux this brings in webkit2gtk (WebKitGTK 4.1), gtk, gdkx11, and soup3.

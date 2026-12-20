@@ -71,16 +71,11 @@ ACP SDK queues the notifications (no handler yet) and flushes them only when
 to a geesed binary.  This keeps the test self-contained and avoids PATH or
 installation dependencies.
 
-### XDG_RUNTIME_DIR manipulation
+### Socket path
 
-`AcpConnection::connect` derives the geesed socket path from
-`$XDG_RUNTIME_DIR/geese/acp.sock`.  The test sets `XDG_RUNTIME_DIR` to the
-`tempdir` root so that gander finds the socket at the same path that geesed
-creates it.
-
-A `static ENV_LOCK: tokio::sync::Mutex<()>` serialises all tests in this file
-that touch `XDG_RUNTIME_DIR`, preventing data races in the (currently
-hypothetical) case of parallel test execution.
+The test passes the directory holding geesed's sockets to
+`GeesedTransport::with_runtime_dir`, so it does not change the process's
+environment.
 
 ## CI
 
